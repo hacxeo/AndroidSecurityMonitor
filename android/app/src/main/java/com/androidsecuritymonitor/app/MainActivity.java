@@ -4,32 +4,30 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.Manifest;
 import android.content.pm.PackageManager;
-import android.content.SharedPreferences;
-import android.location.Location;
-import android.location.LocationManager;
-import android.location.LocationListener;
+import android.location.*;
 import android.widget.*;
 import android.graphics.Color;
-import java.util.Date;
+import android.text.InputType;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
 
     TextView status;
+    EditText apiKey;
     LocationManager manager;
-    LocationListener listener;
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+
+    final String SERVER =
+        "http://192.168.1.6:5000/api/location";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
-        SharedPreferences prefs =
-            getSharedPreferences("security", MODE_PRIVATE);
-
-        int launches = prefs.getInt("launches", 0) + 1;
-        prefs.edit().putInt("launches", launches).apply();
-
-        boolean boot = prefs.getBoolean("boot_detected", false);
-        long bootTime = prefs.getLong("boot_time", 0);
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -42,33 +40,44 @@ public class MainActivity extends Activity {
         title.setTextColor(Color.WHITE);
 
         status = new TextView(this);
-        status.setTextSize(18);
         status.setTextColor(Color.rgb(134, 239, 172));
+        status.setTextSize(18);
+        status.setText("Security Dashboard Ready");
 
-        status.setText(
-            "\nSecurity Dashboard\n\nApp status: Active\n\n" +
-            "App launches: " + launches +
-            "\n\nRestart detection: " +
-            (boot ? new Date(bootTime).toString() : "No boot recorded") +
-            "\n\nLocation: Ready to check"
+        apiKey = new EditText(this);
+        apiKey.setHint("Enter your API Key");
+        apiKey.setSingleLine(true);
+        apiKey.setInputType(
+            InputType.TYPE_CLASS_TEXT |
+            InputType.TYPE_TEXT_VARIATION_PASSWORD
         );
+        apiKey.setTextColor(Color.WHITE);
+        apiKey.setHintTextColor(Color.GRAY);
 
-        Button button = new Button(this);
-        button.setText("Check My Location");
-        button.setOnClickListener(v -> checkLocation());
+        Button sendButton = new Button(this);
+        sendButton.setText("CHECK & SEND MY LOCATION");
+        sendButton.setOnClickListener(v -> checkLocation());
 
         layout.addView(title);
         layout.addView(status);
-        layout.addView(button);
+        layout.addView(apiKey);
+        layout.addView(sendButton);
 
         setContentView(layout);
+
+        manager = (LocationManager)
+            getSystemService(LOCATION_SERVICE);
     }
 
     private void checkLocation() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED &&
-            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED) {
+
+        if (checkSelfPermission(
+            Manifest.permission.ACCESS_FINE_LOCATION)
+            != PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(
+            Manifest.permission.ACCESS_COARSE_LOCATION)
+            != PackageManager.PERMISSION_GRANTED) {
+
             requestPermissions(new String[]{
                 Manifest.permission.ACCESS_FINE_LOCATION,
                 Manifest.permission.ACCESS_COARSE_LOCATION
@@ -76,7 +85,12 @@ public class MainActivity extends Activity {
             return;
         }
 
-        manager = (LocationManager) getSystemService(LOCATION_SERVICE);
+        String key = apiKey.getText().toString().trim();
+
+        if (key.isEmpty()) {
+            status.setText("Please enter your API Key.");
+            return;
+        }
 
         try {
             String provider = manager.isProviderEnabled(
@@ -84,33 +98,130 @@ public class MainActivity extends Activity {
                 ? LocationManager.GPS_PROVIDER
                 : LocationManager.NETWORK_PROVIDER;
 
-            status.setText(status.getText() + "\n\nGetting location...");
+            status.setText("Getting GPS location...");
 
-            listener = new LocationListener() {
-                @Override
-                public void onLocationChanged(Location location) {
-                    status.setText(
-                        "Location received:\nLatitude: " +
-                        location.getLatitude() +
-                        "\nLongitude: " + location.getLongitude()
-                    );
-                    manager.removeUpdates(this);
-                }
-            };
+            LocationListener listener =
+                new LocationListener() {
+                    @Override
+                    public void onLocationChanged(Location location) {
+                        manager.removeUpdates(this);
 
-            manager.requestLocationUpdates(provider, 1000, 0, listener);
+                        status.setText(
+                            "Location received:\nLatitude: " +
+                            location.getLatitude() +
+                            "\nLongitude: " +
+                            location.getLongitude() +
+                            "\nSending to server..."
+                        );
+
+                        sendLocation(
+                            location.getLatitude(),
+                            location.getLongitude(),
+                            key
+                        );
+                    }
+                };
+
+            manager.requestLocationUpdates(
+                provider, 1000, 0, listener
+            );
 
         } catch (SecurityException e) {
             status.setText("Location permission required.");
+        } catch (Exception e) {
+            status.setText("Location error: " + e.getMessage());
         }
+    }
+
+    private void sendLocation(
+        double latitude,
+        double longitude,
+        String key
+    ) {
+        executor.execute(() -> {
+            HttpURLConnection connection = null;
+
+            try {
+                URL url = new URL(SERVER);
+                connection = (HttpURLConnection)
+                    url.openConnection();
+
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(10000);
+                connection.setDoOutput(true);
+
+                connection.setRequestProperty(
+                    "Content-Type", "application/json"
+                );
+
+                connection.setRequestProperty(
+                    "X-API-Key", key
+                );
+
+                String json =
+                    "{\"latitude\":" + latitude +
+                    ",\"longitude\":" + longitude + "}";
+
+                try (OutputStream output =
+                    connection.getOutputStream()) {
+                    output.write(
+                        json.getBytes(StandardCharsets.UTF_8)
+                    );
+                }
+
+                int response = connection.getResponseCode();
+
+                runOnUiThread(() -> {
+                    if (response == 200) {
+                        status.setText(
+                            "Location successfully saved to server!"
+                        );
+                    } else {
+                        status.setText(
+                            "Server error: HTTP " + response
+                        );
+                    }
+                });
+
+            } catch (Exception e) {
+                runOnUiThread(() ->
+                    status.setText(
+                        "Upload failed: " + e.getMessage()
+                    )
+                );
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
+                }
+            }
+        });
     }
 
     @Override
     public void onRequestPermissionsResult(
-        int requestCode, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == 100 && results.length > 0) {
-            checkLocation();
+        int requestCode,
+        String[] permissions,
+        int[] results
+    ) {
+        super.onRequestPermissionsResult(
+            requestCode, permissions, results
+        );
+
+        if (requestCode == 100 &&
+            results.length > 0 &&
+            results[0] == PackageManager.PERMISSION_GRANTED) {
+            status.setText(
+                "Permission granted. Press the button again."
+            );
+        } else if (requestCode == 100) {
+            status.setText("Location permission denied.");
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        executor.shutdown();
     }
 }
