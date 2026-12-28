@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vivo Security Monitor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h2>🛡️ Vivo Security Monitor</h2>
+  <p>Personal Device Security Dashboard</p>
+</header>
+
+<main>
+  <section class="hero">
+    <h2>Device Security Center</h2>
+    <p>Monitor your device with your permission.</p>
+    <span class="status">● SYSTEM READY</span>
+  </section>
+
+  <section class="grid">
+    <article>
+      <h3>📱 Device</h3>
+      <p id="device">Android browser</p>
+    </article>
+    <article>
+      <h3>🔋 Battery</h3>
+      <p id="battery">Checking...</p>
+    </article>
+    <article>
+      <h3>📷 Camera</h3>
+      <button onclick="checkCamera()">Check Permission</button>
+      <p id="camera">Not checked</p>
+    </article>
+    <article>
+      <h3>📍 Location</h3>
+      <button onclick="checkLocation()">Share My Location</button>
+      <p id="location">Not shared</p>
+    </article>
+  </section>
+
+  <section class="hero">
+    <h3>Security Activity</h3>
+    <div id="logs">Dashboard started.</div>
+  </section>
+</main>
+
+<script src="script.js"></script>
+</body>
+</html>
