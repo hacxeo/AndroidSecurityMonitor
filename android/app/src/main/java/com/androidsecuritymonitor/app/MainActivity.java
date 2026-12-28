@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
     ExecutorService executor = Executors.newSingleThreadExecutor();
 
     final String SERVER =
-        "http://127.0.0.1:5000/api/location";
+        "http://192.168.1.6:5000/api/location";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
