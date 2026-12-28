@@ -138,57 +138,68 @@ public class MainActivity extends Activity {
         double longitude,
         String key
     ) {
+        status.setText("Sending location to server...");
+
         executor.execute(() -> {
             HttpURLConnection connection = null;
 
             try {
                 URL url = new URL(SERVER);
-                connection = (HttpURLConnection)
-                    url.openConnection();
+                connection = (HttpURLConnection) url.openConnection();
 
                 connection.setRequestMethod("POST");
-                connection.setConnectTimeout(10000);
-                connection.setReadTimeout(10000);
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(15000);
                 connection.setDoOutput(true);
 
                 connection.setRequestProperty(
-                    "Content-Type", "application/json"
+                    "Content-Type", "application/json; charset=UTF-8"
                 );
+                connection.setRequestProperty("X-API-Key", key);
 
-                connection.setRequestProperty(
-                    "X-API-Key", key
-                );
+                String json = "{\"latitude\":" + latitude
+                    + ",\"longitude\":" + longitude + "}";
 
-                String json =
-                    "{\"latitude\":" + latitude +
-                    ",\"longitude\":" + longitude + "}";
-
-                try (OutputStream output =
-                    connection.getOutputStream()) {
-                    output.write(
-                        json.getBytes(StandardCharsets.UTF_8)
-                    );
+                try (OutputStream output = connection.getOutputStream()) {
+                    output.write(json.getBytes(StandardCharsets.UTF_8));
+                    output.flush();
                 }
 
                 int response = connection.getResponseCode();
 
+                InputStream stream = response >= 200 && response < 400
+                    ? connection.getInputStream()
+                    : connection.getErrorStream();
+
+                StringBuilder body = new StringBuilder();
+
+                if (stream != null) {
+                    try (BufferedReader reader =
+                        new BufferedReader(new InputStreamReader(stream))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            body.append(line);
+                        }
+                    }
+                }
+
+                String result = body.toString();
+                int code = response;
+
                 runOnUiThread(() -> {
-                    if (response == 200) {
-                        status.setText(
-                            "Location successfully saved to server!"
-                        );
+                    if (code >= 200 && code < 300) {
+                        status.setText("Location uploaded successfully!");
                     } else {
-                        status.setText(
-                            "Server error: HTTP " + response
-                        );
+                        status.setText("Server error HTTP " + code);
                     }
                 });
 
             } catch (Exception e) {
+                String error = e.getClass().getSimpleName()
+                    + ": " + e.getMessage();
+
                 runOnUiThread(() ->
-                    status.setText(
-                        "Upload failed: " + e.getMessage()
-                    )
+                    status.setText("Upload failed: " + error)
                 );
             } finally {
                 if (connection != null) {
