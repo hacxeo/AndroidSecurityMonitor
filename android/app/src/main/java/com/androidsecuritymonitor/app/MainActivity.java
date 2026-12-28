@@ -7,6 +7,8 @@ import android.widget.TextView;
 import android.widget.LinearLayout;
 import android.graphics.Color;
 import android.view.Gravity;
+import java.text.DateFormat;
+import java.util.Date;
 
 public class MainActivity extends Activity {
 
@@ -19,6 +21,14 @@ public class MainActivity extends Activity {
 
         int launches = prefs.getInt("launches", 0) + 1;
         prefs.edit().putInt("launches", launches).apply();
+
+        boolean bootDetected = prefs.getBoolean("boot_detected", false);
+        long bootTime = prefs.getLong("boot_time", 0);
+
+        String restartStatus = bootDetected
+            ? "Boot detected: " +
+              DateFormat.getDateTimeInstance().format(new Date(bootTime))
+            : "No restart event recorded yet";
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -36,8 +46,8 @@ public class MainActivity extends Activity {
             "\nSecurity Dashboard\n\n" +
             "App status: Active\n\n" +
             "App launches: " + launches +
-            "\n\nRestart detection: Setup pending" +
-            "\n\nLocation: Permission not requested yet" +
+            "\n\nRestart detection:\n" + restartStatus +
+            "\n\nLocation: Not configured yet" +
             "\n\nCamera: Not active"
         );
         status.setTextSize(18);
@@ -45,7 +55,6 @@ public class MainActivity extends Activity {
 
         layout.addView(title);
         layout.addView(status);
-
         setContentView(layout);
     }
 }
